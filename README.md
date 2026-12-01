@@ -125,7 +125,3 @@ Django 5 · DRF · `djangorestframework-simplejwt` (single 7-day Bearer token) �
 `django-cors-headers` · PostgreSQL (`psycopg2-binary`) · `razorpay` (demo fallback
 when keys absent).
 
-## Smoke test
-
-`USE_SQLITE=True python smoke_test.py` — exercises every endpoint and asserts the
-response shapes. All pass.

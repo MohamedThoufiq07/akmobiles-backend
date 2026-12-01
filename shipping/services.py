@@ -244,3 +244,92 @@ def auto_ship_order(order_id):
     except Exception:
         logger.exception("Auto-shipment crashed for order %s", order_id)
     return False
+
+
+def build_return_payload(order, warehouse):
+    """
+    Body for Shiprocket's `orders/create/return`: the parcel is picked up from the
+    customer (pickup_*) and delivered to our own pickup address (shipping_*).
+    """
+    addr = order.shipping_address or {}
+    full_name = _first(addr, "name", "fullName", default=getattr(order.user, "name", "Customer"))
+    first, _, last = full_name.partition(" ")
+
+    line1 = _first(addr, "addressLine1", "address", "street", "line1")
+    line2 = _first(addr, "addressLine2", "landmark", "line2")
+    city = _first(addr, "city")
+    state = _first(addr, "state")
+    pincode = _digits(_first(addr, "postalCode", "pincode", "zip"), 6)
+    phone = _digits(_first(addr, "phone", "mobile", default=getattr(order.user, "phone", "")), 10)
+
+    problems = []
+    if not line1:
+        problems.append("address line")
+    if not city:
+        problems.append("city")
+    if not state:
+        problems.append("state")
+    if len(pincode) != 6:
+        problems.append("6-digit pincode")
+    if len(phone) != 10:
+        problems.append("10-digit phone")
+    if problems:
+        raise ShipmentError("Customer address is missing: " + ", ".join(problems) + ".")
+
+    items = [
+        {
+            "name": str(i.get("name") or "Product")[:100],
+            "sku": str(i.get("product") or i.get("name") or "SKU")[:50],
+            "units": int(i.get("quantity") or 1),
+            "selling_price": float(i.get("price") or 0),
+            "discount": "",
+            "hsn": "",
+        }
+        for i in (order.order_items or [])
+    ]
+    if not items:
+        raise ShipmentError("Order has no items.")
+
+    wh_pin = _digits(warehouse.get("pin_code") or warehouse.get("pincode"), 6)
+    wh_phone = _digits(warehouse.get("phone"), 10)
+    wh_name = str(warehouse.get("name") or settings.SITE_NAME)
+    wh_first, _, wh_last = wh_name.partition(" ")
+
+    return {
+        "order_id": f"R-{order._id}",
+        "order_date": timezone.localtime(timezone.now()).strftime("%Y-%m-%d"),
+        "channel_id": "",
+        # Where the courier collects the parcel: the customer.
+        "pickup_customer_name": first or "Customer",
+        "pickup_last_name": last,
+        "company_name": "",
+        "pickup_address": line1,
+        "pickup_address_2": line2,
+        "pickup_city": city,
+        "pickup_state": state,
+        "pickup_country": _first(addr, "country", default="India"),
+        "pickup_pincode": int(pincode),
+        "pickup_email": _first(addr, "email", default=getattr(order.user, "email", "")),
+        "pickup_phone": int(phone),
+        "pickup_isd_code": "91",
+        # Where it is delivered: our own pickup address.
+        "shipping_customer_name": wh_first or settings.SITE_NAME,
+        "shipping_last_name": wh_last,
+        "shipping_address": str(warehouse.get("address") or ""),
+        "shipping_address_2": str(warehouse.get("address_2") or ""),
+        "shipping_city": str(warehouse.get("city") or ""),
+        "shipping_country": str(warehouse.get("country") or "India"),
+        "shipping_pincode": int(wh_pin) if wh_pin else "",
+        "shipping_state": str(warehouse.get("state") or ""),
+        "shipping_email": str(warehouse.get("email") or ""),
+        "shipping_isd_code": "91",
+        "shipping_phone": int(wh_phone) if wh_phone else "",
+        "order_items": items,
+        "payment_method": "PREPAID",
+        "total_discount": "0",
+        "sub_total": float(order.items_price or order.total_price or 0),
+        "length": settings.SHIPROCKET_DEFAULT_LENGTH,
+        "breadth": settings.SHIPROCKET_DEFAULT_BREADTH,
+        "height": settings.SHIPROCKET_DEFAULT_HEIGHT,
+        "weight": settings.SHIPROCKET_DEFAULT_WEIGHT,
+    }

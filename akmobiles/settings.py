@@ -21,7 +21,9 @@ def env_bool(key, default=False):
 
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-insecure-change-me")
 DEBUG = env_bool("DEBUG", False)
-NODE_ENV = os.getenv("NODE_ENV", "development")  # kept for parity (forgot-password demo token)
+# Defaults to production on purpose: with "development" the forgot-password API returns the
+# reset token in its response. Set NODE_ENV=development ONLY on your own machine.
+NODE_ENV = os.getenv("NODE_ENV", "production")
 
 # ALLOWED_HOSTS from env (comma-separated), always including Vercel + localhost.
 ALLOWED_HOSTS = [h.strip() for h in os.getenv("ALLOWED_HOSTS", "").split(",") if h.strip()]
@@ -264,3 +266,9 @@ SITE_URL = os.getenv("SITE_URL", "https://akmobile-frontend.vercel.app").rstrip(
 # Create the Shiprocket shipment automatically once an order is paid/placed.
 # Off by default: it adds a few seconds to the payment request on serverless hosts.
 SHIPROCKET_AUTO_SHIP = env_bool("SHIPROCKET_AUTO_SHIP", False)
+
+# ---- Returns ----
+# Days after delivery during which the customer may request a return.
+RETURN_WINDOW_DAYS = int(os.getenv("RETURN_WINDOW_DAYS", "7"))
+# Optional: e-mail address that gets an alert when a customer requests a return.
+ADMIN_NOTIFY_EMAIL = os.getenv("ADMIN_NOTIFY_EMAIL", "")

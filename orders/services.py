@@ -78,7 +78,8 @@ def transition_order_status(order_or_id, new_status: str, description: str = "",
         current_status = order.order_status
 
         # If current status is terminal and attempting to change to a different status, disallow
-        if current_status in TERMINAL_STATUSES and current_status != new_status:
+        delivered_to_returned = current_status == "Delivered" and new_status == "Returned"
+        if current_status in TERMINAL_STATUSES and current_status != new_status and not delivered_to_returned:
             logger.warning(f"Cannot transition order {order._id} from terminal status {current_status} to {new_status}")
             return order
 

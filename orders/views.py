@@ -50,6 +50,9 @@ def orders_root(request):
     qs = get_admin_orders_queryset()
     if q.get("status"):
         qs = qs.filter(order_status=q.get("status"))
+    if q.get("returns") == "open":
+        # Orders whose return still needs the admin's attention.
+        qs = qs.filter(return_request__status__in=["Requested", "Approved", "Received"])
     items, page, pages, total = paginate_queryset(qs, q.get("page", 1), q.get("limit", 20))
     data = OrderSerializer(items, many=True, context={"populate_user": True}).data
     return Response({"success": True, "orders": data, "page": page, "pages": pages, "total": total})

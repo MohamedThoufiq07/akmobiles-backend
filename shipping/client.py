@@ -221,10 +221,12 @@ class ShiprocketClient:
         """POST /orders/create/adhoc — returns order_id and shipment_id."""
         return self._request("POST", "/v1/external/orders/create/adhoc", json=payload)
 
-    def assign_awb(self, shipment_id, courier_id=None):
+    def assign_awb(self, shipment_id, courier_id=None, is_return=False):
         body = {"shipment_id": shipment_id}
         if courier_id:
             body["courier_id"] = courier_id
+        if is_return:
+            body["is_return"] = 1
         return self._request("POST", "/v1/external/courier/assign/awb", json=body)
 
     def schedule_pickup(self, shipment_id):
@@ -251,3 +253,19 @@ class ShiprocketClient:
         return self._request(
             "POST", "/v1/external/orders/cancel", json={"ids": [int(shiprocket_order_id)]}
         )
+
+    def get_pickup_address(self, nickname=None):
+        """Our own pickup/warehouse address (the destination of a return parcel)."""
+        nickname = nickname or self.pickup_location
+        data = self._request("GET", "/v1/external/settings/company/pickup")
+        addresses = ((data.get("data") or {}).get("shipping_address")) or []
+        for address in addresses:
+            if str(address.get("pickup_location", "")).strip().lower() == str(nickname).strip().lower():
+                return address
+        raise ShiprocketException(
+            f'Pickup location "{nickname}" was not found in Shiprocket. Check SHIPROCKET_PICKUP_LOCATION.'
+        )
+
+    def create_return_order(self, payload):
+        """POST /orders/create/return — a reverse shipment (customer -> us)."""
+        return self._request("POST", "/v1/external/orders/create/return", json=payload)

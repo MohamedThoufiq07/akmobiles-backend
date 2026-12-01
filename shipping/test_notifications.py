@@ -98,3 +98,26 @@ class SerializerShipmentTests(TestCase):
         shipment = api.get(f"/api/orders/{order._id}").json()["order"]["shipment"]
         self.assertEqual(shipment["awbCode"], "A1")
         self.assertEqual(shipment["courierName"], "DTDC")
+
+
+class EmailImageTests(TestCase):
+    def _html(self, image):
+        from orders.notifications import build_email
+
+        user = User.objects.create_user(email=f"i{abs(hash(image))}@x.com", password="pw12345678", name="I")
+        order = make_order(
+            user,
+            order_items=[{"product": "p1", "name": "Beanie", "price": 1, "quantity": 1, "image": image}],
+        )
+        return build_email(order, "Placed")[2]
+
+    def test_https_product_image_is_embedded(self):
+        html = self._html("https://res.cloudinary.com/demo/image/upload/beanie.jpg")
+        self.assertIn("<img src='https://res.cloudinary.com/demo/image/upload/beanie.jpg'", html)
+        self.assertIn("Beanie", html)
+
+    def test_localhost_or_missing_image_is_skipped(self):
+        for bad in ("http://localhost:8000/uploads/a.jpg", "", None, "/uploads/a.jpg"):
+            html = self._html(bad)
+            self.assertNotIn("<img", html)
+            self.assertIn("Beanie", html)

@@ -42,15 +42,22 @@ def make_order(user, product, method="Razorpay", status="Placed", qty=2, **kw):
     return order
 
 
+_payment_counter = {"n": 0}
+
+
 def make_payment(order, user, status="Completed", stock_reduced=True):
+    # First payment in a test keeps the well-known ids; later ones get unique ids.
+    _payment_counter["n"] += 1
+    unique = Payment.objects.filter(razorpay_payment_id="pay_ABC123").exists()
+    suffix = f"_{_payment_counter['n']}" if unique else ""
     return Payment.objects.create(
         order=order,
         user=user,
         amount=Decimal("200.00"),
         amount_paise=20000,
         status=status,
-        razorpay_payment_id="pay_ABC123",
-        razorpay_order_id="order_XYZ",
+        razorpay_payment_id=f"pay_ABC123{suffix}",
+        razorpay_order_id=f"order_XYZ{suffix}",
         stock_reduced=stock_reduced,
     )
 

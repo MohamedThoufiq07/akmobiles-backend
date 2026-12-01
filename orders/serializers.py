@@ -9,11 +9,41 @@ We reproduce this via serializer context flags so each endpoint returns the same
 shape it did on the MERN stack.
 """
 
+from django.core.exceptions import ObjectDoesNotExist
 from rest_framework import serializers
 
 from common.utils import sanitize_image_url
 from products.models import Product
 from .models import Order
+
+
+def serialize_return(ret, full=False):
+    """camelCase view of a return. `full` (admin) includes the unmasked payout details."""
+    from .returns import mask_details
+
+    return {
+        "_id": ret._id,
+        "orderId": ret.order_id,
+        "status": ret.status,
+        "reason": ret.reason,
+        "reasonLabel": ret.get_reason_display(),
+        "reasonNote": ret.reason_note,
+        "adminNote": ret.admin_note,
+        "refundMethod": ret.refund_method,
+        "refundAmount": ret.refund_amount,
+        "refundDetails": ret.refund_details if full else mask_details(ret.refund_details),
+        "refundReference": ret.refund_reference,
+        "refundError": ret.refund_error if full else "",
+        "restock": ret.restock,
+        "restocked": ret.restocked,
+        "returnAwbCode": ret.return_awb_code,
+        "returnCourierName": ret.return_courier_name,
+        "returnTrackingUrl": ret.return_tracking_url,
+        "createdAt": ret.created_at,
+        "approvedAt": ret.approved_at,
+        "receivedAt": ret.received_at,
+        "refundedAt": ret.refunded_at,
+    }
 
 
 class OrderSerializer(serializers.ModelSerializer):
@@ -32,6 +62,8 @@ class OrderSerializer(serializers.ModelSerializer):
     createdAt = serializers.DateTimeField(source="created_at")
     updatedAt = serializers.DateTimeField(source="updated_at")
     shipment = serializers.SerializerMethodField()
+    returnRequest = serializers.SerializerMethodField()
+    returnDeadline = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
@@ -39,7 +71,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "_id", "user", "orderItems", "shippingAddress", "paymentInfo",
             "itemsPrice", "taxPrice", "shippingPrice", "totalPrice",
             "orderStatus", "statusHistory", "estimatedDelivery", "deliveredAt",
-            "createdAt", "updatedAt", "shipment",
+            "createdAt", "updatedAt", "shipment", "returnRequest", "returnDeadline",
         ]
 
     def get_shipment(self, obj):
@@ -52,6 +84,18 @@ class OrderSerializer(serializers.ModelSerializer):
             "trackingUrl": obj.tracking_url,
             "shippingStatus": obj.shipping_status,
         }
+
+    def get_returnRequest(self, obj):
+        try:
+            ret = obj.return_request
+        except ObjectDoesNotExist:
+            return None
+        return serialize_return(ret)  # payout details are masked for customers
+
+    def get_returnDeadline(self, obj):
+        from .returns import return_deadline
+
+        return return_deadline(obj)
 
     def get_user(self, obj):
         if self.context.get("populate_user"):
